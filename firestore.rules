@@ -1,0 +1,161 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isActiveStudent() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/students/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/students/$(request.auth.uid)).data.status == 'active';
+    }
+
+    function hasActiveDevice() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/deviceBindings/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/deviceBindings/$(request.auth.uid)).data.status == 'active';
+    }
+
+    function isEnrolledInCourse(courseId) {
+      return isActiveStudent() &&
+        hasActiveDevice() &&
+        exists(/databases/$(database)/documents/courseAssignments/$(request.auth.uid + '_' + courseId)) &&
+        get(/databases/$(database)/documents/courseAssignments/$(request.auth.uid + '_' + courseId)).data.status == 'active';
+    }
+
+    function isPublicCourse(courseId) {
+      return exists(/databases/$(database)/documents/courses/$(courseId)) &&
+        get(/databases/$(database)/documents/courses/$(courseId)).data.status == 'published' &&
+        get(/databases/$(database)/documents/courses/$(courseId)).data.isPublic == true;
+    }
+
+    // Admins collection: admins can only read their own record; never client-writable
+    match /admins/{adminId} {
+      allow read: if isSignedIn() && request.auth.uid == adminId;
+      allow write: if false;
+    }
+
+    // Private student password hashes & temp credentials: strictly server/Admin SDK only
+    match /studentAuth/{studentId} {
+      allow read, write: if false;
+    }
+
+    // Public website content & app settings
+    match /websiteContent/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /appSettings/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Public website testimonials (max 5 enforced by Admin & backend)
+    match /testimonials/{testimonialId} {
+      allow read: if isAdmin() || resource.data.isPublished == true;
+      allow write: if isAdmin();
+    }
+
+    // Courses: public can read published & public courses; admins read/write all; enrolled students read assigned
+    match /courses/{courseId} {
+      allow read: if isAdmin() ||
+        (resource.data.status == 'published' && resource.data.isPublic == true) ||
+        isEnrolledInCourse(courseId);
+      allow write: if isAdmin();
+    }
+
+    // Course topic folders: readable by admins, enrolled students, or public course syllabus viewers
+    match /courseFolders/{folderId} {
+      allow read: if isAdmin() ||
+        isEnrolledInCourse(resource.data.courseId) ||
+        isPublicCourse(resource.data.courseId);
+      allow write: if isAdmin();
+    }
+
+    // Lessons (contain private YouTube URLs): NEVER publicly readable
+    match /lessons/{lessonId} {
+      allow read: if isAdmin() ||
+        (resource.data.status == 'enabled' && isEnrolledInCourse(resource.data.courseId));
+      allow write: if isAdmin();
+    }
+
+    // Course notes metadata (contain private PDF URLs): NEVER publicly readable
+    match /courseNotes/{noteId} {
+      allow read: if isAdmin() ||
+        (resource.data.status == 'enabled' && isEnrolledInCourse(resource.data.courseId));
+      allow write: if isAdmin();
+    }
+
+    // Fault Findings (Brand -> Model -> PDFs): strictly restricted to Admins and active students on bound devices
+    match /faultBrands/{brandId} {
+      allow read: if isAdmin() || (isActiveStudent() && hasActiveDevice());
+      allow write: if isAdmin();
+    }
+
+    match /faultModels/{modelId} {
+      allow read: if isAdmin() || (isActiveStudent() && hasActiveDevice());
+      allow write: if isAdmin();
+    }
+
+    match /faultPdfs/{pdfId} {
+      allow read: if isAdmin() ||
+        (isActiveStudent() && hasActiveDevice() && resource.data.status == 'enabled');
+      allow write: if isAdmin();
+    }
+
+    // Students: admin reads all; student reads own profile (plus readNotificationIds/fcmToken updates); sensitive writes via backend
+    match /students/{studentId} {
+      allow read: if isAdmin() || (isSignedIn() && request.auth.uid == studentId);
+      allow update: if isSignedIn() &&
+        request.auth.uid == studentId &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readNotificationIds', 'fcmToken', 'updatedAt']);
+      allow create, delete: if false;
+    }
+
+    // Device bindings: strictly managed by backend API / Cloud Functions
+    match /deviceBindings/{studentId} {
+      allow read: if isAdmin() || (isSignedIn() && request.auth.uid == studentId);
+      allow write: if false;
+    }
+
+    // Course assignments: student can read own assignments; writes via backend
+    match /courseAssignments/{assignmentId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.studentId == request.auth.uid);
+      allow write: if false;
+    }
+
+    // Contact enquiries: public submissions go through server-side /api/enquiries (rate-limited + honeypot)
+    match /contactEnquiries/{enquiryId} {
+      allow read, update, delete: if isAdmin();
+      allow create: if false;
+    }
+
+    // Notifications: admin reads all; students read all/targeted/course notifications
+    match /notifications/{notificationId} {
+      allow read: if isAdmin() ||
+        (isActiveStudent() && (
+          resource.data.targetType == 'all_students' ||
+          (resource.data.targetStudentIds is list && request.auth.uid in resource.data.targetStudentIds) ||
+          (resource.data.targetType == 'course_students' &&
+            resource.data.targetCourseId is string &&
+            isEnrolledInCourse(resource.data.targetCourseId))
+        ));
+      allow write: if false;
+    }
+
+    // Legacy announcements: read-only compatibility; creation disabled
+    match /announcements/{announcementId} {
+      allow read: if isAdmin() || (isActiveStudent() && resource.data.isPublished == true);
+      allow write: if false;
+    }
+  }
+}

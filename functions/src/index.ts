@@ -1,0 +1,864 @@
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'crypto';
+import { initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
+import { FieldValue, getFirestore } from 'firebase-admin/firestore';
+import { getMessaging } from 'firebase-admin/messaging';
+import { HttpsError, onCall } from 'firebase-functions/v2/https';
+
+initializeApp();
+
+const db = getFirestore();
+const auth = getAuth();
+const messaging = getMessaging();
+
+function normalizeMobile(mobile: string): string {
+  return mobile.replace(/[^\d+]/g, '').trim();
+}
+
+function hashPassword(password: string): string {
+  const salt = randomBytes(16).toString('hex');
+  const derived = scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+function verifyPassword(password: string, storedHash: string): boolean {
+  const [salt, expectedHex] = storedHash.split(':');
+  if (!salt || !expectedHex) return false;
+  const derived = scryptSync(password, salt, 64);
+  const expected = Buffer.from(expectedHex, 'hex');
+  if (derived.length !== expected.length) return false;
+  return timingSafeEqual(derived, expected);
+}
+
+function hashDeviceIdentifier(rawIdentifier: string): string {
+  return createHash('sha256').update(rawIdentifier.trim()).digest('hex');
+}
+
+const TEMP_PASSWORD_CHARS =
+  'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789@#%&*';
+const TEMP_PASSWORD_TTL_HOURS = 24;
+
+function generateSecureTempPassword(length = 12): string {
+  const bytes = randomBytes(length);
+  let out = '';
+  for (let i = 0; i < length; i++) {
+    out += TEMP_PASSWORD_CHARS[bytes[i] % TEMP_PASSWORD_CHARS.length];
+  }
+  const pick = (pool: string, byte: number) => pool[byte % pool.length];
+  const extra = randomBytes(4);
+  return `${pick('ABCDEFGHJKLMNPQRSTUVWXYZ', extra[0])}${pick('abcdefghjkmnpqrstuvwxyz', extra[1])}${pick('23456789', extra[2])}${pick('@#%&*', extra[3])}${out.slice(4)}`;
+}
+
+async function assertAdmin(uid?: string): Promise<{ uid: string; email: string }> {
+  if (!uid) {
+    throw new HttpsError('unauthenticated', 'Authentication required.');
+  }
+  const snap = await db.collection('admins').doc(uid).get();
+  if (!snap.exists) {
+    throw new HttpsError('permission-denied', 'Admin privileges required.');
+  }
+  const data = snap.data() ?? {};
+  return { uid, email: String(data.email || '') };
+}
+
+/**
+ * Flutter Student App Login: Mobile Number + Password + Single-Device Binding.
+ * Returns a Firebase Custom Token for `FirebaseAuth.instance.signInWithCustomToken(token)`.
+ */
+export const studentLoginWithMobilePassword = onCall(async (request) => {
+  const { mobileNumber, password, deviceIdentifier, deviceName, deviceModel, deviceOs, fcmToken } =
+    (request.data ?? {}) as {
+      mobileNumber?: string;
+      password?: string;
+      deviceIdentifier?: string;
+      deviceName?: string;
+      deviceModel?: string;
+      deviceOs?: string;
+      fcmToken?: string;
+    };
+
+  if (!mobileNumber || !password || !deviceIdentifier) {
+    throw new HttpsError(
+      'invalid-argument',
+      'Mobile number, password, and device identifier are required.'
+    );
+  }
+
+  const normalizedMobile = normalizeMobile(mobileNumber);
+  const authSnap = await db
+    .collection('studentAuth')
+    .where('normalizedMobile', '==', normalizedMobile)
+    .limit(1)
+    .get();
+
+  if (authSnap.empty) {
+    throw new HttpsError('unauthenticated', 'Invalid mobile number or password.');
+  }
+
+  const authDoc = authSnap.docs[0];
+  const authData = authDoc.data();
+  if (!verifyPassword(password, String(authData.passwordHash || ''))) {
+    throw new HttpsError('unauthenticated', 'Invalid mobile number or password.');
+  }
+
+  const studentId = authDoc.id;
+  const studentRef = db.collection('students').doc(studentId);
+  const studentSnap = await studentRef.get();
+  if (!studentSnap.exists) {
+    throw new HttpsError('not-found', 'Student profile not found.');
+  }
+
+  const studentData = studentSnap.data() ?? {};
+  if (studentData.status !== 'active') {
+    throw new HttpsError(
+      'permission-denied',
+      'Your student account is inactive. Please contact the academy administrator.'
+    );
+  }
+
+  const incomingDeviceHash = hashDeviceIdentifier(deviceIdentifier);
+  const bindingRef = db.collection('deviceBindings').doc(studentId);
+  const bindingSnap = await bindingRef.get();
+  const now = new Date().toISOString();
+
+  if (!bindingSnap.exists || bindingSnap.data()?.awaitingRebind === true) {
+    // First-time login or admin-approved reactivation on new device
+    const existing = bindingSnap.exists ? bindingSnap.data() ?? {} : {};
+    await bindingRef.set(
+      {
+        studentId,
+        studentName: String(studentData.fullName || ''),
+        studentMobile: String(studentData.mobileNumber || ''),
+        deviceName: (deviceName || 'Android Device').trim(),
+        deviceModel: deviceModel || null,
+        deviceOs: deviceOs || 'Android',
+        deviceIdentifierHash: incomingDeviceHash,
+        awaitingRebind: false,
+        status: 'active',
+        boundAt: now,
+        lastActiveDate: now,
+        reactivationCount: Number(existing.reactivationCount ?? 0),
+        updatedAt: now,
+      },
+      { merge: true }
+    );
+    await studentRef.update({
+      deviceStatus: 'activated',
+      activeDeviceName: (deviceName || 'Android Device').trim(),
+      activeDeviceModel: deviceModel || null,
+      activeDeviceOs: deviceOs || 'Android',
+      lastActiveDate: now,
+      ...(fcmToken ? { fcmToken } : {}),
+      updatedAt: now,
+    });
+  } else {
+    const binding = bindingSnap.data() ?? {};
+    if (binding.status !== 'active') {
+      throw new HttpsError(
+        'permission-denied',
+        'Your account requires Admin reactivation after logging out or switching devices. Contact the Admin to unlock your access.',
+        {
+          reason: 'reactivationRequired',
+          deviceLabel: String(binding.deviceName || ''),
+        }
+      );
+    }
+    if (binding.deviceIdentifierHash !== incomingDeviceHash) {
+      const activeMobileName = String(
+        binding.deviceName || 'Another Android Device'
+      ).trim();
+      throw new HttpsError(
+        'permission-denied',
+        `This account is already activated on ${activeMobileName}. Please contact the admin to reactivate your account.`,
+        {
+          reason: 'alreadyActiveOnOtherDevice',
+          deviceLabel: activeMobileName,
+        }
+      );
+    }
+    await bindingRef.update({ lastActiveDate: now, updatedAt: now });
+    await studentRef.update({
+      lastActiveDate: now,
+      ...(fcmToken ? { fcmToken } : {}),
+      updatedAt: now,
+    });
+  }
+
+  const customToken = await auth.createCustomToken(studentId, { role: 'student' });
+  return {
+    customToken,
+    studentId,
+    fullName: String(studentData.fullName || ''),
+  };
+});
+
+/**
+ * Flutter Student App Self-Registration: Full Name + Mobile Number + Password.
+ * Account stays unbound until the student's 1st login binds their phone.
+ */
+export const studentRegisterWithMobilePassword = onCall(async (request) => {
+  const {
+    fullName,
+    mobileNumber,
+    password,
+    fcmToken,
+  } = (request.data ?? {}) as {
+    fullName?: string;
+    mobileNumber?: string;
+    password?: string;
+    fcmToken?: string;
+  };
+
+  if (!fullName || !mobileNumber || !password) {
+    throw new HttpsError(
+      'invalid-argument',
+      'Full name, mobile number, and password are required.'
+    );
+  }
+
+  const settingsSnap = await db.collection('appSettings').doc('main').get();
+  if (settingsSnap.exists && settingsSnap.data()?.allowNewStudentRegistrations === false) {
+    throw new HttpsError(
+      'failed-precondition',
+      'New self-registrations are currently paused. Please contact the academy administrator.'
+    );
+  }
+
+  const normalizedMobile = normalizeMobile(mobileNumber);
+  const existingSnap = await db
+    .collection('students')
+    .where('normalizedMobile', '==', normalizedMobile)
+    .limit(1)
+    .get();
+
+  if (!existingSnap.empty) {
+    throw new HttpsError(
+      'already-exists',
+      'A student account with this mobile number already exists. Please login.'
+    );
+  }
+
+  const now = new Date().toISOString();
+  const studentRef = db.collection('students').doc();
+  const studentId = studentRef.id;
+
+  const studentRecord = {
+    fullName: fullName.trim(),
+    mobileNumber: mobileNumber.trim(),
+    normalizedMobile,
+    email: null,
+    status: 'active',
+    enrolledBatch: 'New Registration (Pending Course Enrollment)',
+    registrationDate: now,
+    lastActiveDate: now,
+    assignedCourseIds: [],
+    courseProgress: {},
+    readNotificationIds: [],
+    deviceStatus: 'unbound',
+    activeDeviceName: null,
+    activeDeviceModel: null,
+    activeDeviceOs: null,
+    sessionVersion: 1,
+    ...(fcmToken ? { fcmToken } : {}),
+    updatedAt: now,
+  };
+
+  const batch = db.batch();
+  batch.set(studentRef, studentRecord);
+  batch.set(db.collection('studentAuth').doc(studentId), {
+    studentId,
+    normalizedMobile,
+    passwordHash: hashPassword(password),
+    updatedAt: now,
+  });
+  await batch.commit();
+
+  return {
+    ok: true,
+    studentId,
+    fullName: fullName.trim(),
+  };
+});
+
+/**
+ * Flutter Student App Logout: marks the device binding deactivated so Admin reactivation is required.
+ */
+export const studentLogout = onCall(async (request) => {
+  const uid = request.auth?.uid;
+  if (!uid) {
+    return { ok: true };
+  }
+
+  const now = new Date().toISOString();
+  const studentRef = db.collection('students').doc(uid);
+  const bindingRef = db.collection('deviceBindings').doc(uid);
+  const [studentSnap, bindingSnap] = await Promise.all([studentRef.get(), bindingRef.get()]);
+
+  const batch = db.batch();
+  if (bindingSnap.exists) {
+    batch.update(bindingRef, {
+      status: 'deactivated',
+      updatedAt: now,
+    });
+  }
+  if (studentSnap.exists) {
+    const prevName = studentSnap.data()?.activeDeviceName;
+    batch.update(studentRef, {
+      deviceStatus: 'deactivated',
+      activeDeviceName: prevName ? `Logged out (${prevName})` : 'Logged out',
+      updatedAt: now,
+    });
+  }
+  await batch.commit();
+  return { ok: true };
+});
+
+/**
+ * Enforces independent per-folder sequential lesson completion & unlocking.
+ * Video #1 of each folder starts unlocked; Video N+1 in a folder unlocks when Video N completes.
+ */
+export const completeLessonAndUnlockNext = onCall(async (request) => {
+  const uid = request.auth?.uid;
+  if (!uid) {
+    throw new HttpsError('unauthenticated', 'Student login required.');
+  }
+
+  const { courseId, lessonId } = (request.data ?? {}) as {
+    courseId?: string;
+    lessonId?: string;
+  };
+  if (!courseId || !lessonId) {
+    throw new HttpsError('invalid-argument', 'courseId and lessonId are required.');
+  }
+
+  const [studentSnap, deviceSnap, assignSnap] = await Promise.all([
+    db.collection('students').doc(uid).get(),
+    db.collection('deviceBindings').doc(uid).get(),
+    db.collection('courseAssignments').doc(`${uid}_${courseId}`).get(),
+  ]);
+
+  if (!studentSnap.exists || studentSnap.data()?.status !== 'active') {
+    throw new HttpsError('permission-denied', 'Student account is inactive.');
+  }
+  if (!deviceSnap.exists || deviceSnap.data()?.status !== 'active') {
+    throw new HttpsError('permission-denied', 'Device is not activated.');
+  }
+  if (!assignSnap.exists || assignSnap.data()?.status !== 'active') {
+    throw new HttpsError('permission-denied', 'Course is not assigned to student.');
+  }
+
+  const lessonsSnap = await db
+    .collection('lessons')
+    .where('courseId', '==', courseId)
+    .get();
+
+  const enabledLessons = lessonsSnap.docs
+    .map((d) => ({
+      id: d.id,
+      ...(d.data() as { folderId?: string; sequenceOrder: number; status: string }),
+    }))
+    .filter((l) => l.status === 'enabled');
+
+  const targetLesson = enabledLessons.find((l) => l.id === lessonId);
+  if (!targetLesson) {
+    throw new HttpsError('not-found', 'Lesson not found in this course.');
+  }
+
+  const folderId = targetLesson.folderId || '_default';
+  const assignment = assignSnap.data() ?? {};
+  const completedIds: string[] = Array.isArray(assignment.completedLessonIds)
+    ? assignment.completedLessonIds
+    : [];
+  const existingFolderOrders: Record<string, number> =
+    (assignment.folderUnlockedOrders as Record<string, number>) ?? {};
+  const currentFolderUnlocked = Number(existingFolderOrders[folderId] ?? 1);
+
+  if (targetLesson.sequenceOrder > currentFolderUnlocked) {
+    throw new HttpsError(
+      'failed-precondition',
+      'Previous lesson in this folder must be completed before unlocking this lesson.'
+    );
+  }
+
+  const updatedCompleted = Array.from(new Set([...completedIds, lessonId]));
+  const nextFolderUnlocked = Math.max(
+    currentFolderUnlocked,
+    targetLesson.sequenceOrder + 1
+  );
+  const nextFolderOrders = {
+    ...existingFolderOrders,
+    [folderId]: nextFolderUnlocked,
+  };
+  const totalLessons = enabledLessons.length;
+  const percentage =
+    totalLessons > 0 ? Math.round((updatedCompleted.length / totalLessons) * 100) : 0;
+  const now = new Date().toISOString();
+
+  const batch = db.batch();
+  batch.update(assignSnap.ref, {
+    completedLessonIds: updatedCompleted,
+    folderUnlockedOrders: nextFolderOrders,
+    lastUnlockedOrder: nextFolderUnlocked,
+    updatedAt: now,
+  });
+  batch.update(studentSnap.ref, {
+    [`courseProgress.${courseId}`]: {
+      courseId,
+      completedLessonIds: updatedCompleted,
+      folderUnlockedOrders: nextFolderOrders,
+      totalLessons,
+      percentage,
+      lastUnlockedOrder: nextFolderUnlocked,
+      updatedAt: now,
+    },
+    lastActiveDate: now,
+    updatedAt: now,
+  });
+  await batch.commit();
+
+  return {
+    completedLessonIds: updatedCompleted,
+    folderUnlockedOrders: nextFolderOrders,
+    lastUnlockedOrder: nextFolderUnlocked,
+    percentage,
+  };
+});
+
+/**
+ * Admin Callable: Activate, Deactivate, Reactivate, or Reset a student's device binding.
+ */
+export const adminManageDeviceBinding = onCall(async (request) => {
+  await assertAdmin(request.auth?.uid);
+  const { action, studentId, deviceInfo } = (request.data ?? {}) as {
+    action: 'activate' | 'deactivate' | 'reactivate' | 'reset';
+    studentId: string;
+    deviceInfo?: { deviceName?: string; deviceModel?: string; deviceOs?: string };
+  };
+
+  if (!studentId || !action) {
+    throw new HttpsError('invalid-argument', 'action and studentId are required.');
+  }
+
+  const studentRef = db.collection('students').doc(studentId);
+  const studentSnap = await studentRef.get();
+  if (!studentSnap.exists) {
+    throw new HttpsError('not-found', 'Student not found.');
+  }
+  const studentData = studentSnap.data() ?? {};
+  const bindingRef = db.collection('deviceBindings').doc(studentId);
+  const bindingSnap = await bindingRef.get();
+  const existing = bindingSnap.exists ? bindingSnap.data() ?? {} : null;
+  const now = new Date().toISOString();
+
+  if (action === 'reset') {
+    const batch = db.batch();
+    if (bindingSnap.exists) batch.delete(bindingRef);
+    batch.update(studentRef, {
+      deviceStatus: 'unbound',
+      activeDeviceName: null,
+      activeDeviceModel: null,
+      activeDeviceOs: null,
+      updatedAt: now,
+    });
+    await batch.commit();
+    return { ok: true };
+  }
+
+  if (action === 'deactivate') {
+    if (!existing) throw new HttpsError('not-found', 'No device binding found.');
+    const batch = db.batch();
+    batch.update(bindingRef, { status: 'deactivated', updatedAt: now });
+    batch.update(studentRef, { deviceStatus: 'deactivated', updatedAt: now });
+    await batch.commit();
+    return {
+      id: studentId,
+      studentId,
+      studentName: String(existing.studentName || studentData.fullName || ''),
+      studentMobile: String(existing.studentMobile || studentData.mobileNumber || ''),
+      deviceName: String(existing.deviceName || 'Registered Android Device'),
+      deviceModel: existing.deviceModel ?? undefined,
+      deviceOs: existing.deviceOs ?? undefined,
+      status: 'deactivated',
+      boundAt: String(existing.boundAt || now),
+      lastActiveDate: String(existing.lastActiveDate || now),
+      reactivationCount: Number(existing.reactivationCount ?? 0),
+    };
+  }
+
+  const isReactivate = action === 'reactivate';
+  const nextReactivations = isReactivate
+    ? Number(existing?.reactivationCount ?? 0) + 1
+    : Number(existing?.reactivationCount ?? 0);
+
+  const nextRecord = {
+    studentId,
+    studentName: String(studentData.fullName || ''),
+    studentMobile: String(studentData.mobileNumber || ''),
+    deviceName:
+      deviceInfo?.deviceName ||
+      (isReactivate
+        ? 'Awaiting Next Student Login'
+        : String(existing?.deviceName || 'Registered Android Device')),
+    deviceModel: deviceInfo?.deviceModel || existing?.deviceModel || null,
+    deviceOs: deviceInfo?.deviceOs || existing?.deviceOs || null,
+    deviceIdentifierHash: isReactivate ? null : existing?.deviceIdentifierHash ?? null,
+    awaitingRebind: isReactivate,
+    status: 'active',
+    boundAt: isReactivate ? now : String(existing?.boundAt || now),
+    lastActiveDate: now,
+    reactivationCount: nextReactivations,
+    updatedAt: now,
+  };
+
+  const batch = db.batch();
+  batch.set(bindingRef, nextRecord, { merge: true });
+  batch.update(studentRef, {
+    deviceStatus: 'activated',
+    activeDeviceName: nextRecord.deviceName,
+    activeDeviceModel: nextRecord.deviceModel,
+    activeDeviceOs: nextRecord.deviceOs,
+    updatedAt: now,
+  });
+  await batch.commit();
+
+  return {
+    id: studentId,
+    studentId,
+    studentName: nextRecord.studentName,
+    studentMobile: nextRecord.studentMobile,
+    deviceName: nextRecord.deviceName,
+    deviceModel: nextRecord.deviceModel ?? undefined,
+    deviceOs: nextRecord.deviceOs ?? undefined,
+    status: 'active',
+    boundAt: nextRecord.boundAt,
+    lastActiveDate: nextRecord.lastActiveDate,
+    reactivationCount: nextRecord.reactivationCount,
+  };
+});
+
+/**
+ * Admin Callable: Create student + hashed password in private studentAuth collection.
+ */
+export const adminCreateStudent = onCall(async (request) => {
+  await assertAdmin(request.auth?.uid);
+  const { fullName, mobileNumber, email, password, status } = (request.data ?? {}) as {
+    fullName: string;
+    mobileNumber: string;
+    email?: string;
+    password?: string;
+    status?: 'active' | 'inactive';
+  };
+
+  if (!fullName || !mobileNumber) {
+    throw new HttpsError('invalid-argument', 'fullName and mobileNumber are required.');
+  }
+
+  const normalizedMobile = normalizeMobile(mobileNumber);
+  const dup = await db
+    .collection('students')
+    .where('normalizedMobile', '==', normalizedMobile)
+    .limit(1)
+    .get();
+  if (!dup.empty) {
+    throw new HttpsError('already-exists', 'A student with this mobile number already exists.');
+  }
+
+  const now = new Date().toISOString();
+  const studentRef = db.collection('students').doc();
+  const record = {
+    fullName: fullName.trim(),
+    mobileNumber: mobileNumber.trim(),
+    normalizedMobile,
+    email: email?.trim() || null,
+    status: status === 'inactive' ? 'inactive' : 'active',
+    registrationDate: now,
+    assignedCourseIds: [],
+    courseProgress: {},
+    deviceStatus: 'unbound',
+    updatedAt: now,
+  };
+
+  const batch = db.batch();
+  batch.set(studentRef, record);
+  if (password) {
+    batch.set(db.collection('studentAuth').doc(studentRef.id), {
+      studentId: studentRef.id,
+      normalizedMobile,
+      passwordHash: hashPassword(password),
+      updatedAt: now,
+    });
+  }
+  await batch.commit();
+
+  return { id: studentRef.id, ...record, email: record.email ?? undefined };
+});
+
+/**
+ * Admin Callable: Update student status or profile fields.
+ */
+export const adminUpdateStudent = onCall(async (request) => {
+  await assertAdmin(request.auth?.uid);
+  const { studentId, fullName, mobileNumber, email, status } = (request.data ?? {}) as {
+    studentId: string;
+    fullName?: string;
+    mobileNumber?: string;
+    email?: string;
+    status?: 'active' | 'inactive';
+  };
+  if (!studentId) throw new HttpsError('invalid-argument', 'studentId is required.');
+
+  const ref = db.collection('students').doc(studentId);
+  const snap = await ref.get();
+  if (!snap.exists) throw new HttpsError('not-found', 'Student not found.');
+
+  const patch: Record<string, unknown> = { updatedAt: new Date().toISOString() };
+  if (fullName !== undefined) patch.fullName = fullName.trim();
+  if (mobileNumber !== undefined) {
+    patch.mobileNumber = mobileNumber.trim();
+    patch.normalizedMobile = normalizeMobile(mobileNumber);
+  }
+  if (email !== undefined) patch.email = email.trim() || null;
+  if (status !== undefined) patch.status = status;
+
+  await ref.update(patch);
+  const updated = (await ref.get()).data() ?? {};
+  return { id: studentId, ...updated };
+});
+
+export const adminUpdateStudentStatus = adminUpdateStudent;
+
+/**
+ * Admin Callable: Assign courses without duplicates.
+ */
+export const adminAssignCourses = onCall(async (request) => {
+  const admin = await assertAdmin(request.auth?.uid);
+  const { studentId, courseIds } = (request.data ?? {}) as {
+    studentId: string;
+    courseIds: string[];
+  };
+  if (!studentId || !Array.isArray(courseIds) || courseIds.length === 0) {
+    throw new HttpsError('invalid-argument', 'studentId and courseIds are required.');
+  }
+
+  const studentRef = db.collection('students').doc(studentId);
+  const studentSnap = await studentRef.get();
+  if (!studentSnap.exists) throw new HttpsError('not-found', 'Student not found.');
+
+  const studentData = studentSnap.data() ?? {};
+  const existingIds: string[] = Array.isArray(studentData.assignedCourseIds)
+    ? studentData.assignedCourseIds
+    : [];
+  const progressMap: Record<string, unknown> =
+    (studentData.courseProgress as Record<string, unknown>) ?? {};
+
+  const now = new Date().toISOString();
+  const batch = db.batch();
+  const added = [];
+
+  for (const courseId of courseIds) {
+    const id = `${studentId}_${courseId}`;
+    const assignRef = db.collection('courseAssignments').doc(id);
+    const snap = await assignRef.get();
+    if (snap.exists && snap.data()?.status === 'active') continue;
+
+    const lessonsSnap = await db
+      .collection('lessons')
+      .where('courseId', '==', courseId)
+      .get();
+
+    const record = {
+      studentId,
+      courseId,
+      assignedAt: now,
+      assignedBy: admin.email,
+      status: 'active',
+      completedLessonIds: [],
+      lastUnlockedOrder: 1,
+    };
+    batch.set(assignRef, record);
+    added.push({ id, ...record });
+
+    if (!progressMap[courseId]) {
+      progressMap[courseId] = {
+        courseId,
+        completedLessonIds: [],
+        totalLessons: lessonsSnap.size,
+        percentage: 0,
+        lastUnlockedOrder: 1,
+        updatedAt: now,
+      };
+    }
+  }
+
+  batch.update(studentRef, {
+    assignedCourseIds: Array.from(new Set([...existingIds, ...courseIds])),
+    courseProgress: progressMap,
+    updatedAt: now,
+  });
+  await batch.commit();
+  return added;
+});
+
+export const adminRemoveAssignment = onCall(async (request) => {
+  await assertAdmin(request.auth?.uid);
+  const { studentId, courseId } = (request.data ?? {}) as {
+    studentId: string;
+    courseId: string;
+  };
+  if (!studentId || !courseId) {
+    throw new HttpsError('invalid-argument', 'studentId and courseId are required.');
+  }
+
+  const batch = db.batch();
+  batch.delete(db.collection('courseAssignments').doc(`${studentId}_${courseId}`));
+  batch.update(db.collection('students').doc(studentId), {
+    assignedCourseIds: FieldValue.arrayRemove(courseId),
+    [`courseProgress.${courseId}`]: FieldValue.delete(),
+    updatedAt: new Date().toISOString(),
+  });
+  await batch.commit();
+  return { ok: true };
+});
+
+/**
+ * Admin Callable: Dispatch FCM push notifications & record history.
+ */
+export const adminSendPushNotification = onCall(async (request) => {
+  const admin = await assertAdmin(request.auth?.uid);
+  const { title, message, type, targetType, targetStudentIds, targetCourseId } =
+    (request.data ?? {}) as {
+      title: string;
+      message: string;
+      type: string;
+      targetType: 'all_students' | 'selected_students' | 'course_students';
+      targetStudentIds?: string[];
+      targetCourseId?: string;
+    };
+
+  if (!title || !message || !type || !targetType) {
+    throw new HttpsError('invalid-argument', 'Missing required notification fields.');
+  }
+
+  let studentIds: string[] = [];
+  if (targetType === 'all_students') {
+    const snap = await db.collection('students').where('status', '==', 'active').get();
+    studentIds = snap.docs.map((d) => d.id);
+  } else if (targetType === 'selected_students') {
+    studentIds = targetStudentIds ?? [];
+  } else if (targetType === 'course_students' && targetCourseId) {
+    const snap = await db
+      .collection('courseAssignments')
+      .where('courseId', '==', targetCourseId)
+      .where('status', '==', 'active')
+      .get();
+    studentIds = snap.docs.map((d) => String(d.data().studentId));
+  }
+
+  const tokens: string[] = [];
+  for (let i = 0; i < studentIds.length; i += 30) {
+    const chunk = studentIds.slice(i, i + 30);
+    const snap = await db.collection('students').where('__name__', 'in', chunk).get();
+    snap.docs.forEach((d) => {
+      const fcm = d.data().fcmToken;
+      if (typeof fcm === 'string' && fcm.trim()) tokens.push(fcm.trim());
+    });
+  }
+
+  let sentCount = studentIds.length;
+  let status: 'sent' | 'failed' = 'sent';
+
+  try {
+    if (targetType === 'all_students' && tokens.length === 0) {
+      await messaging.send({
+        topic: 'all_students',
+        notification: { title, body: message },
+        data: { type },
+      });
+    } else if (tokens.length > 0) {
+      const resp = await messaging.sendEachForMulticast({
+        tokens,
+        notification: { title, body: message },
+        data: { type },
+      });
+      sentCount = resp.successCount;
+    }
+  } catch {
+    status = 'failed';
+  }
+
+  const now = new Date().toISOString();
+  const record = {
+    title,
+    message,
+    type,
+    targetType,
+    targetStudentIds: targetStudentIds ?? null,
+    targetCourseId: targetCourseId ?? null,
+    sentCount,
+    status,
+    createdAt: now,
+    createdBy: admin.email,
+  };
+  const docRef = await db.collection('notifications').add(record);
+  return { id: docRef.id, ...record };
+});
+
+export const adminResetStudentPassword = onCall(async (request) => {
+  await assertAdmin(request.auth?.uid);
+  const { studentId } = (request.data ?? {}) as { studentId?: string };
+  if (!studentId) {
+    throw new HttpsError('invalid-argument', 'studentId is required.');
+  }
+
+  const studentRef = db.collection('students').doc(studentId);
+  const studentSnap = await studentRef.get();
+  if (!studentSnap.exists) {
+    throw new HttpsError('not-found', 'Student not found.');
+  }
+
+  const data = studentSnap.data() ?? {};
+  const studentName = String(data.fullName || 'Student');
+  const mobileNumber = String(data.mobileNumber || '');
+  const normalizedMobile = normalizeMobile(mobileNumber);
+  const temporaryPassword = generateSecureTempPassword(12);
+  const nowDate = new Date();
+  const now = nowDate.toISOString();
+  const tempPasswordExpiresAt = new Date(
+    nowDate.getTime() + TEMP_PASSWORD_TTL_HOURS * 60 * 60 * 1000
+  ).toISOString();
+  const nextSessionVersion = Number(data.sessionVersion ?? 1) + 1;
+
+  const batch = db.batch();
+  batch.set(
+    db.collection('studentAuth').doc(studentId),
+    {
+      studentId,
+      normalizedMobile,
+      passwordHash: hashPassword(temporaryPassword),
+      mustChangePassword: true,
+      tempPasswordExpiresAt,
+      updatedAt: now,
+    },
+    { merge: true }
+  );
+  batch.update(studentRef, {
+    sessionVersion: nextSessionVersion,
+    passwordResetAt: now,
+    mustChangePassword: true,
+    forceLogoutReason:
+      'Your password was reset by the Admin. Please log in again with your temporary password.',
+    updatedAt: now,
+  });
+  await batch.commit();
+  await auth.revokeRefreshTokens(studentId).catch(() => undefined);
+
+  return {
+    studentId,
+    studentName,
+    mobileNumber,
+    defaultPassword: temporaryPassword,
+    expiresAt: tempPasswordExpiresAt,
+    mustChangePassword: true,
+    sessionVersion: nextSessionVersion,
+  };
+});

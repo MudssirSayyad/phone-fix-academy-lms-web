@@ -1,0 +1,64 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+        firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid));
+    }
+
+    function isActiveStudent() {
+      return isSignedIn() &&
+        firestore.get(/databases/(default)/documents/students/$(request.auth.uid)).data.status == 'active' &&
+        firestore.get(/databases/(default)/documents/deviceBindings/$(request.auth.uid)).data.status == 'active';
+    }
+
+    function isActiveEnrolledStudent(courseId) {
+      return isActiveStudent() &&
+        firestore.get(/databases/(default)/documents/courseAssignments/$(request.auth.uid + '_' + courseId)).data.status == 'active';
+    }
+
+    // Public website & course thumbnails: readable by public, writable only by admins
+    match /logos/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAdmin() &&
+        request.resource.size < 5 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/.*');
+    }
+
+    match /website/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAdmin() &&
+        request.resource.size < 5 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/.*');
+    }
+
+    match /course-thumbnails/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAdmin() &&
+        request.resource.size < 5 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/.*');
+    }
+
+    // Course PDF notes: accessible only by admins or actively enrolled students
+    match /course-notes/{courseId}/{fileName} {
+      allow read: if isAdmin() || isActiveEnrolledStudent(courseId);
+      allow write: if isAdmin() &&
+        request.resource.size < 25 * 1024 * 1024 &&
+        request.resource.contentType == 'application/pdf';
+    }
+
+    // Fault Findings PDFs: accessible by admins or active signed-in students
+    match /fault-pdfs/{modelId}/{fileName} {
+      allow read: if isAdmin() || isActiveStudent();
+      allow write: if isAdmin() &&
+        request.resource.size < 25 * 1024 * 1024 &&
+        request.resource.contentType == 'application/pdf';
+    }
+  }
+}
