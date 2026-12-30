@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAdminAuth } from '@/features/auth/AuthContext';
 
+import { getFriendlyErrorMessage } from '@/lib/errors';
 const loginSchema = z.object({
   email: z.string().trim().email('Please enter a valid admin email'),
   password: z.string().min(6, 'Password must be at least 6 characters'),
@@ -47,7 +48,7 @@ export default function AdminLoginPage() {
       toast.success('Welcome back to the LMS Admin Panel');
       router.replace('/admin/dashboard');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Authentication failed.');
+      toast.error(getFriendlyErrorMessage(err, 'Authentication failed.'));
     }
   };
 

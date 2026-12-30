@@ -151,7 +151,7 @@ export default async function HomePage() {
       {/* Section 1: Clean Admission-Focused Hero (Dark Navy + Realistic Photo) */}
       <section className="bg-[#0B1220] text-white">
         <div className="site-container grid items-center gap-10 py-12 sm:py-16 lg:grid-cols-12 lg:gap-12 lg:py-20">
-          <div className="space-y-6 lg:col-span-6">
+          <div className="min-w-0 space-y-6 lg:col-span-6">
             <p className="inline-block rounded-full border border-amber-400/30 bg-[#F59E0B]/10 px-3.5 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#F59E0B]">
               {content.home.heroLabel || 'PROFESSIONAL MOBILE REPAIRING TRAINING'}
             </p>
@@ -213,7 +213,7 @@ export default async function HomePage() {
             ) : null}
           </div>
 
-          <div className="lg:col-span-6">
+          <div className="min-w-0 lg:col-span-6">
             <div className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl">
               <SafeImage
                 src={content.home.heroImageUrl}
@@ -230,7 +230,7 @@ export default async function HomePage() {
       {/* Section 2: Academy Introduction */}
       <section className="site-section bg-white">
         <div className="site-container grid items-center gap-10 lg:grid-cols-12 lg:gap-14">
-          <div className="lg:col-span-6">
+          <div className="min-w-0 lg:col-span-6">
             <div className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">
               <SafeImage
                 src={
@@ -244,7 +244,7 @@ export default async function HomePage() {
             </div>
           </div>
 
-          <div className="space-y-5 lg:col-span-6">
+          <div className="min-w-0 space-y-5 lg:col-span-6">
             <SectionHeading
               eyebrow={`About ${content.company.name}`}
               title={
@@ -336,7 +336,7 @@ export default async function HomePage() {
                   key={area.id}
                   className="grid overflow-hidden rounded-2xl border border-slate-200 bg-white sm:grid-cols-5"
                 >
-                  <div className="relative aspect-[16/10] bg-slate-100 sm:col-span-2 sm:aspect-auto sm:min-h-[190px]">
+                  <div className="relative min-w-0 aspect-[16/10] bg-slate-100 sm:col-span-2 sm:aspect-auto sm:min-h-[190px]">
                     <SafeImage
                       src={area.imageUrl}
                       alt={area.title}
@@ -344,7 +344,7 @@ export default async function HomePage() {
                       className="object-cover"
                     />
                   </div>
-                  <div className="flex flex-col justify-center p-5 sm:col-span-3 sm:p-6">
+                  <div className="flex min-w-0 flex-col justify-center p-5 sm:col-span-3 sm:p-6">
                     <span className="text-xs font-semibold uppercase tracking-wider text-[#2563EB]">
                       0{idx + 1}
                     </span>
@@ -402,7 +402,7 @@ export default async function HomePage() {
       {hasValidPromoVideo ? (
         <section className="site-section bg-white">
           <div className="site-container grid items-center gap-10 lg:grid-cols-12">
-            <div className="lg:col-span-7">
+            <div className="min-w-0 lg:col-span-7">
               <YouTubeFacade
                 videoUrl={content.home.promoVideoUrl}
                 title={
@@ -411,7 +411,7 @@ export default async function HomePage() {
                 }
               />
             </div>
-            <div className="space-y-4 lg:col-span-5">
+            <div className="min-w-0 space-y-4 lg:col-span-5">
               <SectionHeading
                 eyebrow="Academy Video"
                 title={

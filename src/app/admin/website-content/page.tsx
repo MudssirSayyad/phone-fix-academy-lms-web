@@ -36,6 +36,7 @@ import type {
   WebsiteContent,
 } from '@/types';
 
+import { getFriendlyErrorMessage } from '@/lib/errors';
 function ImagePreview({ url, alt }: { url?: string; alt: string }) {
   if (!url || !isSafeAssetUrl(url)) return null;
   return (
@@ -122,7 +123,7 @@ export default function AdminWebsiteContentPage() {
       await revalidatePublicWebsite();
       toast.success('Website content saved & public pages refreshed.');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Save failed.');
+      toast.error(getFriendlyErrorMessage(err, 'Save failed.'));
     } finally {
       setSaving(false);
     }

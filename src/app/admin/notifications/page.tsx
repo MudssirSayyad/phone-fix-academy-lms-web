@@ -42,6 +42,7 @@ import type {
   Student,
 } from '@/types';
 
+import { getFriendlyErrorMessage } from '@/lib/errors';
 const notificationSchema = z.object({
   title: z.string().trim().min(2, 'Title is required').max(140),
   message: z.string().trim().min(5, 'Message is required').max(1000),
@@ -112,7 +113,7 @@ export default function AdminNotificationsPage() {
       setCourses(courseList);
       setStudents(studentList);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to load notifications.');
+      toast.error(getFriendlyErrorMessage(err, 'Failed to load notifications.'));
     } finally {
       setIsLoading(false);
     }
@@ -161,7 +162,7 @@ export default function AdminNotificationsPage() {
       setSelectedStudentIds([]);
       await loadData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to send notification.');
+      toast.error(getFriendlyErrorMessage(err, 'Failed to send notification.'));
     }
   };
 

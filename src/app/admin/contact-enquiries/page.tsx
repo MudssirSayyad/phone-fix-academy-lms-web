@@ -47,6 +47,7 @@ import { formatDateTime } from '@/lib/utils';
 import { repositories } from '@/services/repositories';
 import type { ContactEnquiry, EnquiryStatus } from '@/types';
 
+import { getFriendlyErrorMessage } from '@/lib/errors';
 const PAGE_SIZE = 10;
 
 export default function AdminContactEnquiriesPage() {
@@ -71,7 +72,7 @@ export default function AdminContactEnquiriesPage() {
       const list = await repositories.enquiries.getAllEnquiries();
       setEnquiries(list);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to load enquiries.');
+      toast.error(getFriendlyErrorMessage(err, 'Failed to load enquiries.'));
     } finally {
       setIsLoading(false);
     }
@@ -85,7 +86,7 @@ export default function AdminContactEnquiriesPage() {
         if (active) setEnquiries(list);
       })
       .catch((err) => {
-        toast.error(err instanceof Error ? err.message : 'Failed to load enquiries.');
+        toast.error(getFriendlyErrorMessage(err, 'Failed to load enquiries.'));
       })
       .finally(() => {
         if (active) setIsLoading(false);
@@ -140,7 +141,7 @@ export default function AdminContactEnquiriesPage() {
       setSelectedEnquiry(null);
       await loadEnquiries();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to update enquiry.');
+      toast.error(getFriendlyErrorMessage(err, 'Failed to update enquiry.'));
     } finally {
       setSaving(false);
     }
@@ -152,7 +153,7 @@ export default function AdminContactEnquiriesPage() {
       toast.success(`Marked as ${status}`);
       await loadEnquiries();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Status update failed.');
+      toast.error(getFriendlyErrorMessage(err, 'Status update failed.'));
     }
   };
 
@@ -165,7 +166,7 @@ export default function AdminContactEnquiriesPage() {
       setDeleteTarget(null);
       await loadEnquiries();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to delete enquiry.');
+      toast.error(getFriendlyErrorMessage(err, 'Failed to delete enquiry.'));
     } finally {
       setDeleteBusy(false);
     }

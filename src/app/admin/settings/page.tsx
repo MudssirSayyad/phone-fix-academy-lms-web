@@ -14,6 +14,7 @@ import { useAdminAuth } from '@/features/auth/AuthContext';
 import { repositories } from '@/services/repositories';
 import type { AppSettings } from '@/types';
 
+import { getFriendlyErrorMessage } from '@/lib/errors';
 export default function AdminSettingsPage() {
   const { admin, updateProfile, signOut } = useAdminAuth();
   const router = useRouter();
@@ -48,7 +49,7 @@ export default function AdminSettingsPage() {
       await updateProfile(displayName.trim());
       toast.success('Admin profile updated');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to update profile.');
+      toast.error(getFriendlyErrorMessage(err, 'Failed to update profile.'));
     } finally {
       setProfileSaving(false);
     }
@@ -72,7 +73,7 @@ export default function AdminSettingsPage() {
       setNewPassword('');
       setConfirmPassword('');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Password change failed.');
+      toast.error(getFriendlyErrorMessage(err, 'Password change failed.'));
     } finally {
       setPasswordSaving(false);
     }
@@ -86,7 +87,7 @@ export default function AdminSettingsPage() {
       setSettings(updated);
       toast.success('Application settings saved');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to save settings.');
+      toast.error(getFriendlyErrorMessage(err, 'Failed to save settings.'));
     } finally {
       setSettingsSaving(false);
     }

@@ -51,6 +51,7 @@ import {
 import { repositories } from '@/services/repositories';
 import type { FaultBrand, FaultModel, FaultPdf } from '@/types';
 
+import { getFriendlyErrorMessage } from '@/lib/errors';
 const brandSchema = z.object({
   name: z.string().trim().min(2, 'Brand name is required'),
   tagline: z.string().trim().min(3, 'Tagline is required'),
@@ -143,7 +144,7 @@ export default function AdminFaultFindingsPage() {
         null;
       setSelectedBrand(nextBrand);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to load brands.');
+      toast.error(getFriendlyErrorMessage(err, 'Failed to load brands.'));
     } finally {
       setIsLoadingBrands(false);
     }
@@ -160,7 +161,7 @@ export default function AdminFaultFindingsPage() {
         null;
       setSelectedModel(nextModel);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to load models.');
+      toast.error(getFriendlyErrorMessage(err, 'Failed to load models.'));
     } finally {
       setIsLoadingModels(false);
     }
@@ -172,7 +173,7 @@ export default function AdminFaultFindingsPage() {
       const list = await repositories.faultFindings.getPdfsByModel(modelId);
       setPdfs(list);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to load PDFs.');
+      toast.error(getFriendlyErrorMessage(err, 'Failed to load PDFs.'));
     } finally {
       setIsLoadingPdfs(false);
     }
@@ -249,7 +250,7 @@ export default function AdminFaultFindingsPage() {
       setBrandDialogOpen(false);
       await loadBrands(targetId);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to save brand.');
+      toast.error(getFriendlyErrorMessage(err, 'Unable to save brand.'));
     }
   };
 
@@ -262,7 +263,7 @@ export default function AdminFaultFindingsPage() {
       setDeleteBrandTarget(null);
       await loadBrands();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Delete failed.');
+      toast.error(getFriendlyErrorMessage(err, 'Delete failed.'));
     } finally {
       setDeleteLoading(false);
     }
@@ -305,7 +306,7 @@ export default function AdminFaultFindingsPage() {
       await loadBrands(selectedBrand.id);
       await loadModels(selectedBrand.id, targetId);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to save model.');
+      toast.error(getFriendlyErrorMessage(err, 'Unable to save model.'));
     }
   };
 
@@ -319,7 +320,7 @@ export default function AdminFaultFindingsPage() {
       await loadBrands(selectedBrand.id);
       await loadModels(selectedBrand.id);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Delete failed.');
+      toast.error(getFriendlyErrorMessage(err, 'Delete failed.'));
     } finally {
       setDeleteLoading(false);
     }
@@ -389,7 +390,7 @@ export default function AdminFaultFindingsPage() {
         await loadModels(selectedBrand.id, selectedModel.id);
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to save PDF.');
+      toast.error(getFriendlyErrorMessage(err, 'Unable to save PDF.'));
     }
   };
 
@@ -400,7 +401,7 @@ export default function AdminFaultFindingsPage() {
       toast.success(`PDF ${nextStatus}`);
       if (selectedModel) await loadPdfs(selectedModel.id);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Status update failed.');
+      toast.error(getFriendlyErrorMessage(err, 'Status update failed.'));
     }
   };
 
@@ -416,7 +417,7 @@ export default function AdminFaultFindingsPage() {
         await loadModels(selectedBrand.id, selectedModel.id);
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Delete failed.');
+      toast.error(getFriendlyErrorMessage(err, 'Delete failed.'));
     } finally {
       setDeleteLoading(false);
     }

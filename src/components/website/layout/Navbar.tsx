@@ -79,7 +79,7 @@ export function WebsiteNavbar({ content, demoCourse }: NavbarProps) {
               alt={`${content.company.name} logo`}
               width={40}
               height={40}
-              className="h-9 w-9 shrink-0 rounded-lg object-cover border border-slate-200"
+              className="h-9 w-9 shrink-0 rounded-full object-cover border border-slate-200"
             />
           ) : (
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#2563EB] text-white">

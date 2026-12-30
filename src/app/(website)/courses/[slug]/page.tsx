@@ -145,24 +145,27 @@ export default async function CourseDetailsPage({
 
       {/* Breadcrumb Bar */}
       <div className="border-b border-slate-200 bg-[#F5F7FA]">
-        <div className="site-container flex flex-wrap items-center justify-between gap-3 py-3.5 text-xs text-[#64748B]">
-          <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5">
-            <Link href="/" className="transition-colors hover:text-[#2563EB]">
+        <div className="site-container flex flex-wrap items-center justify-between gap-2 py-3.5 text-xs text-[#64748B]">
+          <nav
+            aria-label="Breadcrumb"
+            className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5"
+          >
+            <Link href="/" className="shrink-0 transition-colors hover:text-[#2563EB]">
               Home
             </Link>
-            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-            <Link href="/courses" className="transition-colors hover:text-[#2563EB]">
+            <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <Link href="/courses" className="shrink-0 transition-colors hover:text-[#2563EB]">
               Courses
             </Link>
-            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="truncate max-w-[260px] text-[#0F172A] font-medium">
+            <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="min-w-0 truncate text-[#0F172A] font-medium">
               {course.title}
             </span>
           </nav>
 
           <Link
             href="/courses"
-            className="inline-flex items-center gap-1 font-medium text-[#2563EB] hover:underline"
+            className="inline-flex shrink-0 items-center gap-1 font-medium text-[#2563EB] hover:underline"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             All Courses
@@ -174,7 +177,7 @@ export default async function CourseDetailsPage({
       <section className="site-section bg-white">
         <div className="site-container grid gap-10 lg:grid-cols-12">
           {/* Left: Details */}
-          <div className="space-y-8 lg:col-span-8">
+          <div className="min-w-0 space-y-8 lg:col-span-8">
             <div className="relative aspect-video w-full overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">
               <SafeImage
                 src={course.thumbnailUrl}
@@ -202,11 +205,11 @@ export default async function CourseDetailsPage({
                 ) : null}
               </div>
 
-              <h1 className="font-heading text-[clamp(1.75rem,3.5vw,2.65rem)] font-bold leading-[1.15] tracking-tight text-[#0F172A]">
+              <h1 className="break-words font-heading text-[clamp(1.75rem,3.5vw,2.65rem)] font-bold leading-[1.15] tracking-tight text-[#0F172A]">
                 {course.title}
               </h1>
 
-              <p className="text-[15px] leading-relaxed text-[#475569] sm:text-base">
+              <p className="break-words text-[15px] leading-relaxed text-[#475569] sm:text-base">
                 {course.fullDescription}
               </p>
             </div>
@@ -282,12 +285,14 @@ export default async function CourseDetailsPage({
                               key={`${folder.id}-${lesson.sequenceOrder}-${idx}`}
                               className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
                             >
-                              <div className="flex min-w-0 items-center gap-2.5 text-[#0F172A]">
+                              <div className="flex min-w-0 flex-1 items-start gap-2.5 text-[#0F172A]">
                                 <Lock
-                                  className="h-3.5 w-3.5 shrink-0 text-[#64748B]"
+                                  className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#64748B]"
                                   aria-hidden="true"
                                 />
-                                <span className="truncate">{lesson.title}</span>
+                                <span className="min-w-0 break-words leading-snug">
+                                  {lesson.title}
+                                </span>
                               </div>
                               {lesson.durationMinutes > 0 ? (
                                 <span className="shrink-0 text-xs text-[#64748B]">
@@ -312,15 +317,17 @@ export default async function CourseDetailsPage({
                       key={idx}
                       className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
                     >
-                      <span className="flex items-center gap-2.5 text-[#0F172A]">
+                      <span className="flex min-w-0 flex-1 items-start gap-2.5 text-[#0F172A]">
                         <Lock
-                          className="h-3.5 w-3.5 shrink-0 text-[#64748B]"
+                          className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#64748B]"
                           aria-hidden="true"
                         />
-                        {lesson.title}
+                        <span className="min-w-0 break-words leading-snug">
+                          {lesson.title}
+                        </span>
                       </span>
                       {lesson.durationMinutes > 0 ? (
-                        <span className="text-xs text-[#64748B]">
+                        <span className="shrink-0 text-xs text-[#64748B]">
                           {lesson.durationMinutes} min
                         </span>
                       ) : null}
@@ -336,7 +343,7 @@ export default async function CourseDetailsPage({
           </div>
 
           {/* Right: Compact Sticky Enquiry Card */}
-          <aside className="lg:col-span-4">
+          <aside className="min-w-0 lg:col-span-4">
             <div className="sticky top-24 space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
               {course.priceLabel ? (
                 <div className="border-b border-slate-100 pb-4">

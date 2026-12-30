@@ -56,6 +56,7 @@ import {
 import { repositories } from '@/services/repositories';
 import type { Course, CourseNote } from '@/types';
 
+import { getFriendlyErrorMessage } from '@/lib/errors';
 const noteSchema = z.object({
   courseId: z.string().min(1, 'Please select a course'),
   title: z.string().trim().min(2, 'Title is required'),
@@ -115,7 +116,7 @@ export default function AdminNotesPage() {
       setNotes(notesList);
       setCourses(courseList);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to load notes.');
+      toast.error(getFriendlyErrorMessage(err, 'Failed to load notes.'));
     } finally {
       setIsLoading(false);
     }
@@ -204,7 +205,7 @@ export default function AdminNotesPage() {
       setFormOpen(false);
       await loadData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to save note.');
+      toast.error(getFriendlyErrorMessage(err, 'Unable to save note.'));
     }
   };
 
@@ -215,7 +216,7 @@ export default function AdminNotesPage() {
       toast.success(`Note ${nextStatus}`);
       await loadData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Status update failed.');
+      toast.error(getFriendlyErrorMessage(err, 'Status update failed.'));
     }
   };
 
@@ -228,7 +229,7 @@ export default function AdminNotesPage() {
       setDeleteTarget(null);
       await loadData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Delete failed.');
+      toast.error(getFriendlyErrorMessage(err, 'Delete failed.'));
     } finally {
       setDeleteLoading(false);
     }

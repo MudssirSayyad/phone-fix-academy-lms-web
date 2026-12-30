@@ -69,6 +69,7 @@ import {
 import { repositories } from '@/services/repositories';
 import type { Course, CourseFolder, CourseNote, Lesson } from '@/types';
 
+import { getFriendlyErrorMessage } from '@/lib/errors';
 const folderSchema = z.object({
   title: z.string().trim().min(2, 'Folder title is required'),
   description: z.string().trim().min(4, 'Description is required'),
@@ -176,7 +177,7 @@ export default function CourseFoldersAndLessonsPage() {
         return { [f[0].id]: true };
       });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to load course content.');
+      toast.error(getFriendlyErrorMessage(err, 'Failed to load course content.'));
     } finally {
       setIsLoading(false);
     }
@@ -218,7 +219,7 @@ export default function CourseFoldersAndLessonsPage() {
       setFolderDialogOpen(false);
       await loadData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to save folder.');
+      toast.error(getFriendlyErrorMessage(err, 'Failed to save folder.'));
     }
   };
 
@@ -237,7 +238,7 @@ export default function CourseFoldersAndLessonsPage() {
       setFolders(updated);
       toast.success('Folder order updated');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to reorder folders.');
+      toast.error(getFriendlyErrorMessage(err, 'Failed to reorder folders.'));
     }
   };
 
@@ -250,7 +251,7 @@ export default function CourseFoldersAndLessonsPage() {
       setDeleteFolderTarget(null);
       await loadData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to delete folder.');
+      toast.error(getFriendlyErrorMessage(err, 'Failed to delete folder.'));
     } finally {
       setDeleteFolderLoading(false);
     }
@@ -298,7 +299,7 @@ export default function CourseFoldersAndLessonsPage() {
       setLessonDialogOpen(false);
       await loadData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to save video.');
+      toast.error(getFriendlyErrorMessage(err, 'Failed to save video.'));
     }
   };
 
@@ -323,7 +324,7 @@ export default function CourseFoldersAndLessonsPage() {
       await loadData();
       toast.success('Video order updated within folder');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Reorder failed.');
+      toast.error(getFriendlyErrorMessage(err, 'Reorder failed.'));
     }
   };
 
@@ -334,7 +335,7 @@ export default function CourseFoldersAndLessonsPage() {
       toast.success(`Video ${nextStatus}`);
       await loadData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Status update failed.');
+      toast.error(getFriendlyErrorMessage(err, 'Status update failed.'));
     }
   };
 
@@ -347,7 +348,7 @@ export default function CourseFoldersAndLessonsPage() {
       setDeleteLessonTarget(null);
       await loadData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Delete failed.');
+      toast.error(getFriendlyErrorMessage(err, 'Delete failed.'));
     } finally {
       setDeleteLessonLoading(false);
     }
@@ -412,7 +413,7 @@ export default function CourseFoldersAndLessonsPage() {
       setNotesExpanded(true);
       await loadData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to save course note.');
+      toast.error(getFriendlyErrorMessage(err, 'Failed to save course note.'));
     }
   };
 
@@ -423,7 +424,7 @@ export default function CourseFoldersAndLessonsPage() {
       toast.success(`Note ${nextStatus}`);
       await loadData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Status update failed.');
+      toast.error(getFriendlyErrorMessage(err, 'Status update failed.'));
     }
   };
 
@@ -436,7 +437,7 @@ export default function CourseFoldersAndLessonsPage() {
       setDeleteNoteTarget(null);
       await loadData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Delete failed.');
+      toast.error(getFriendlyErrorMessage(err, 'Delete failed.'));
     } finally {
       setDeleteNoteLoading(false);
     }

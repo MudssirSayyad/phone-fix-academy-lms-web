@@ -37,6 +37,7 @@ import { formatDate } from '@/lib/utils';
 import { repositories } from '@/services/repositories';
 import type { Testimonial } from '@/types';
 
+import { getFriendlyErrorMessage } from '@/lib/errors';
 const MAX_TESTIMONIALS = 5;
 
 const testimonialSchema = z.object({
@@ -84,7 +85,7 @@ export default function AdminTestimonialsPage() {
       const list = await repositories.testimonials.getAllTestimonials();
       setTestimonials(list);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to load testimonials.');
+      toast.error(getFriendlyErrorMessage(err, 'Failed to load testimonials.'));
     } finally {
       setIsLoading(false);
     }
@@ -139,7 +140,7 @@ export default function AdminTestimonialsPage() {
       void revalidatePublicWebsite(['/']);
       await loadTestimonials();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to save testimonial.');
+      toast.error(getFriendlyErrorMessage(err, 'Failed to save testimonial.'));
     }
   };
 
@@ -154,7 +155,7 @@ export default function AdminTestimonialsPage() {
       void revalidatePublicWebsite(['/']);
       await loadTestimonials();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Update failed.');
+      toast.error(getFriendlyErrorMessage(err, 'Update failed.'));
     }
   };
 
@@ -168,7 +169,7 @@ export default function AdminTestimonialsPage() {
       void revalidatePublicWebsite(['/']);
       await loadTestimonials();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Delete failed.');
+      toast.error(getFriendlyErrorMessage(err, 'Delete failed.'));
     } finally {
       setDeleteLoading(false);
     }

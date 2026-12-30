@@ -58,6 +58,7 @@ import { formatDate, formatDateTime } from '@/lib/utils';
 import { repositories } from '@/services/repositories';
 import type { Course, Student } from '@/types';
 
+import { getFriendlyErrorMessage } from '@/lib/errors';
 const studentSchema = z.object({
   fullName: z.string().trim().min(2, 'Full name is required'),
   mobileNumber: z.string().trim().min(8, 'Valid mobile number is required'),
@@ -125,7 +126,7 @@ export default function AdminStudentsPage() {
         setDetailStudent(refreshed);
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to load students.');
+      toast.error(getFriendlyErrorMessage(err, 'Failed to load students.'));
     } finally {
       setIsLoading(false);
     }
@@ -202,7 +203,7 @@ export default function AdminStudentsPage() {
       setFormOpen(false);
       await loadData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to save student.');
+      toast.error(getFriendlyErrorMessage(err, 'Unable to save student.'));
     }
   };
 
@@ -215,7 +216,7 @@ export default function AdminStudentsPage() {
       );
       await loadData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to update status.');
+      toast.error(getFriendlyErrorMessage(err, 'Failed to update status.'));
     }
   };
 
@@ -228,7 +229,7 @@ export default function AdminStudentsPage() {
       setDeactivateDeviceStudent(null);
       await loadData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to deactivate device.');
+      toast.error(getFriendlyErrorMessage(err, 'Failed to deactivate device.'));
     } finally {
       setActionLoading(false);
     }
@@ -240,7 +241,7 @@ export default function AdminStudentsPage() {
       toast.success('Student device reactivated');
       await loadData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to reactivate device.');
+      toast.error(getFriendlyErrorMessage(err, 'Failed to reactivate device.'));
     }
   };
 
@@ -292,7 +293,7 @@ export default function AdminStudentsPage() {
       toast.success('Password reset & active device sessions logged out.');
       await loadData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Password reset failed.');
+      toast.error(getFriendlyErrorMessage(err, 'Password reset failed.'));
     } finally {
       setActionLoading(false);
     }

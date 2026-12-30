@@ -22,10 +22,10 @@ export default async function WebsiteLayout({
   const demoCourse = getDemoCourseFromList(courses);
 
   return (
-    <div className="flex min-h-screen flex-col bg-white text-[#0F172A]">
+    <div className="flex min-h-screen w-full flex-col overflow-x-clip bg-white text-[#0F172A]">
       <TopContactBar content={content} />
       <WebsiteNavbar content={content} demoCourse={demoCourse} />
-      <main id="main-content" className="flex-1">
+      <main id="main-content" className="min-w-0 flex-1">
         {children}
       </main>
       <WebsiteFooter content={content} courses={courses} />

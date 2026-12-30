@@ -72,7 +72,7 @@ export default async function ContactPage() {
       <section className="site-section bg-white">
         <div className="site-container grid gap-10 lg:grid-cols-12">
           {/* Left: Academy Contact Details */}
-          <div className="space-y-6 lg:col-span-5">
+          <div className="min-w-0 space-y-6 lg:col-span-5">
             <div>
               <h2 className="font-heading text-2xl font-bold text-[#0F172A]">
                 Contact Information
@@ -214,7 +214,7 @@ export default async function ContactPage() {
           </div>
 
           {/* Right: Admission Enquiry Form */}
-          <div className="lg:col-span-7">
+          <div className="min-w-0 lg:col-span-7">
             <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8">
               <h2 className="font-heading text-2xl font-bold text-[#0F172A]">
                 Send an Admission Enquiry

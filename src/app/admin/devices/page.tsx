@@ -46,6 +46,7 @@ import { formatDate, formatDateTime } from '@/lib/utils';
 import { repositories } from '@/services/repositories';
 import type { DeviceBindingView } from '@/types';
 
+import { getFriendlyErrorMessage } from '@/lib/errors';
 const PAGE_SIZE = 10;
 
 export default function AdminDevicesPage() {
@@ -69,7 +70,7 @@ export default function AdminDevicesPage() {
       const list = await repositories.devices.getAllDeviceBindings();
       setDevices(list);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to load devices.');
+      toast.error(getFriendlyErrorMessage(err, 'Failed to load devices.'));
     } finally {
       setIsLoading(false);
     }
@@ -83,7 +84,7 @@ export default function AdminDevicesPage() {
         if (active) setDevices(list);
       })
       .catch((err) => {
-        toast.error(err instanceof Error ? err.message : 'Failed to load devices.');
+        toast.error(getFriendlyErrorMessage(err, 'Failed to load devices.'));
       })
       .finally(() => {
         if (active) setIsLoading(false);
@@ -115,7 +116,7 @@ export default function AdminDevicesPage() {
       toast.success(`Device activated for ${binding.studentName}`);
       await loadDevices();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to activate device.');
+      toast.error(getFriendlyErrorMessage(err, 'Failed to activate device.'));
     }
   };
 
@@ -128,7 +129,7 @@ export default function AdminDevicesPage() {
       setDeactivateTarget(null);
       await loadDevices();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to deactivate device.');
+      toast.error(getFriendlyErrorMessage(err, 'Failed to deactivate device.'));
     } finally {
       setActionBusy(false);
     }
@@ -148,7 +149,7 @@ export default function AdminDevicesPage() {
       setNewDeviceName('');
       await loadDevices();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Reactivation failed.');
+      toast.error(getFriendlyErrorMessage(err, 'Reactivation failed.'));
     } finally {
       setActionBusy(false);
     }
@@ -163,7 +164,7 @@ export default function AdminDevicesPage() {
       setResetTarget(null);
       await loadDevices();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Reset failed.');
+      toast.error(getFriendlyErrorMessage(err, 'Reset failed.'));
     } finally {
       setActionBusy(false);
     }

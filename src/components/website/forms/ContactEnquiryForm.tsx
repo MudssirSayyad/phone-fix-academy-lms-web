@@ -22,6 +22,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { repositories } from '@/services/repositories';
 import type { PublicCourseSummary } from '@/types';
 
+import { getFriendlyErrorMessage } from '@/lib/errors';
 const contactFormSchema = z.object({
   fullName: z.string().trim().min(2, 'Please enter your full name').max(120),
   mobileNumber: z
@@ -112,11 +113,7 @@ export function ContactEnquiryForm({ courses }: ContactEnquiryFormProps) {
       });
     } catch (err) {
       // Preserve form data when submission fails
-      toast.error(
-        err instanceof Error
-          ? err.message
-          : 'Unable to submit enquiry. Please try again or contact us on WhatsApp.'
-      );
+      toast.error(getFriendlyErrorMessage(err, 'Unable to submit enquiry. Please try again or contact us on WhatsApp.'));
     }
   };
 

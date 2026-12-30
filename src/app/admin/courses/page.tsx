@@ -52,6 +52,7 @@ import {
 } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { revalidatePublicWebsite } from '@/lib/adminRevalidate';
+import { getFriendlyErrorMessage } from '@/lib/errors';
 import { formatDate } from '@/lib/utils';
 import { repositories } from '@/services/repositories';
 import type { Course } from '@/types';
@@ -80,6 +81,77 @@ type CourseFormValues = z.infer<typeof courseSchema>;
 
 const PAGE_SIZE = 8;
 
+interface ParsedDuration {
+  isCustom: boolean;
+  unitCount: string;
+  unitWord: 'Folders' | 'Lessons';
+  hours: string;
+  minutes: string;
+  customText: string;
+}
+
+function parseDurationLabel(raw?: string): ParsedDuration {
+  const text = (raw ?? '').trim();
+  if (!text) {
+    return {
+      isCustom: false,
+      unitCount: '',
+      unitWord: 'Folders',
+      hours: '',
+      minutes: '',
+      customText: '',
+    };
+  }
+
+  // Matches e.g. "2 Folders • 2h 15m", "6 Lessons • 3h", "2h 15m", "45 min"
+  const unitMatch = text.match(/(\d+)\s*(folder|folders|lesson|lessons)/i);
+  const hoursMatch = text.match(/(\d+)\s*(?:h|hr|hrs|hour|hours)\b/i);
+  const minsMatch = text.match(/(\d+)\s*(?:m|min|mins|minute|minutes)\b/i);
+
+  if (unitMatch || hoursMatch || minsMatch) {
+    return {
+      isCustom: false,
+      unitCount: unitMatch ? unitMatch[1] : '',
+      unitWord:
+        unitMatch && /lesson/i.test(unitMatch[2]) ? 'Lessons' : 'Folders',
+      hours: hoursMatch ? hoursMatch[1] : '',
+      minutes: minsMatch ? minsMatch[1] : '',
+      customText: text,
+    };
+  }
+
+  return {
+    isCustom: true,
+    unitCount: '',
+    unitWord: 'Folders',
+    hours: '',
+    minutes: '',
+    customText: text,
+  };
+}
+
+function composeDurationLabel(parts: ParsedDuration): string {
+  if (parts.isCustom) return parts.customText.trim();
+
+  const segments: string[] = [];
+  const countNum = Number(parts.unitCount);
+  if (parts.unitCount.trim() && Number.isFinite(countNum) && countNum > 0) {
+    const singular = parts.unitWord === 'Lessons' ? 'Lesson' : 'Folder';
+    segments.push(`${countNum} ${countNum === 1 ? singular : parts.unitWord}`);
+  }
+
+  const hrsNum = Number(parts.hours) || 0;
+  const minsNum = Number(parts.minutes) || 0;
+  const timeParts: string[] = [];
+  if (hrsNum > 0) timeParts.push(`${hrsNum}h`);
+  if (minsNum > 0) timeParts.push(`${minsNum}m`);
+  if (timeParts.length > 0) {
+    segments.push(timeParts.join(' '));
+  }
+
+  return segments.join(' • ');
+}
+
 export default function AdminCoursesPage() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -91,6 +163,18 @@ export default function AdminCoursesPage() {
   const [editingCourse, setEditingCourse] = useState<Course | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Course | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
+  const [durationParts, setDurationParts] = useState<ParsedDuration>(() =>
+    parseDurationLabel('')
+  );
+
+  const updateDurationParts = (patch: Partial<ParsedDuration>) => {
+    setDurationParts((prev) => {
+      const next = { ...prev, ...patch };
+      const composed = composeDurationLabel(next);
+      setValue('durationLabel', composed, { shouldValidate: true });
+      return next;
+    });
+  };
 
   const {
     register,
@@ -128,7 +212,7 @@ export default function AdminCoursesPage() {
       const list = await repositories.courses.getAllCourses();
       setCourses(list);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to load courses.');
+      toast.error(getFriendlyErrorMessage(err, 'Failed to load courses.'));
     } finally {
       setIsLoading(false);
     }
@@ -169,16 +253,27 @@ export default function AdminCoursesPage() {
       isPublic: false,
       isFeatured: false,
       level: 'Beginner',
-      durationLabel: '0 Folders • 0m',
+      durationLabel: 'Self-paced',
       learningMode: 'Android App Video Course',
       suitableAudience: '',
       learningOutcomesText: '',
     });
+    setDurationParts({
+      isCustom: false,
+      unitCount: '',
+      unitWord: 'Folders',
+      hours: '',
+      minutes: '',
+      customText: '',
+    });
+    setValue('durationLabel', '', { shouldValidate: false });
     setFormOpen(true);
   };
 
   const openEditModal = (course: Course) => {
     setEditingCourse(course);
+    const parsedDuration = parseDurationLabel(course.durationLabel);
+    setDurationParts(parsedDuration);
     reset({
       title: course.title,
       category: course.category || 'Hardware & Schematics',
@@ -210,22 +305,22 @@ export default function AdminCoursesPage() {
         .filter(Boolean);
       const payload = {
         ...rest,
-        learningOutcomes: learningOutcomes.length > 0 ? learningOutcomes : undefined,
-        suitableAudience: rest.suitableAudience?.trim() || undefined,
-        learningMode: rest.learningMode?.trim() || undefined,
+        learningOutcomes,
+        suitableAudience: rest.suitableAudience?.trim() || '',
+        learningMode: rest.learningMode?.trim() || '',
       };
       if (editingCourse) {
         await repositories.courses.updateCourse(editingCourse.id, payload);
-        toast.success('Course updated');
+        toast.success('Course updated successfully');
       } else {
         await repositories.courses.createCourse(payload);
-        toast.success('Course created');
+        toast.success('Course created successfully');
       }
       setFormOpen(false);
       void revalidatePublicWebsite(['/', '/courses', '/sitemap.xml']);
       await loadCourses();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to save course.');
+      toast.error(getFriendlyErrorMessage(err, 'Failed to save course. Please check the details and try again.'));
     }
   };
 
@@ -239,7 +334,7 @@ export default function AdminCoursesPage() {
       void revalidatePublicWebsite(['/', '/courses', `/courses/${course.slug}`, '/sitemap.xml']);
       await loadCourses();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Status update failed.');
+      toast.error(getFriendlyErrorMessage(err, 'Unable to update course status.'));
     }
   };
 
@@ -256,7 +351,7 @@ export default function AdminCoursesPage() {
       void revalidatePublicWebsite(['/', '/courses', `/courses/${course.slug}`, '/sitemap.xml']);
       await loadCourses();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Visibility update failed.');
+      toast.error(getFriendlyErrorMessage(err, 'Visibility update failed.'));
     }
   };
 
@@ -270,7 +365,7 @@ export default function AdminCoursesPage() {
       void revalidatePublicWebsite(['/', '/courses', '/sitemap.xml']);
       await loadCourses();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to delete course.');
+      toast.error(getFriendlyErrorMessage(err, 'Failed to delete course.'));
     } finally {
       setDeleteLoading(false);
     }
@@ -524,7 +619,7 @@ export default function AdminCoursesPage() {
               </div>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label>Status</Label>
                 <Select
@@ -558,14 +653,135 @@ export default function AdminCoursesPage() {
                   </SelectContent>
                 </Select>
               </div>
+            </div>
 
-              <div className="space-y-1.5">
-                <Label htmlFor="course-duration">Duration Label</Label>
+            <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Label className="text-sm font-semibold text-slate-900">
+                  Course Duration Label
+                </Label>
+                <button
+                  type="button"
+                  className="text-xs font-medium text-primary hover:underline cursor-pointer"
+                  onClick={() =>
+                    updateDurationParts({
+                      isCustom: !durationParts.isCustom,
+                      customText:
+                        composeDurationLabel(durationParts) ||
+                        durationParts.customText,
+                    })
+                  }
+                >
+                  {durationParts.isCustom
+                    ? 'Use structured fields'
+                    : 'Use custom text'}
+                </button>
+              </div>
+
+              {durationParts.isCustom ? (
                 <Input
-                  id="course-duration"
-                  placeholder="e.g. 6 Lessons • 3h 15m"
-                  {...register('durationLabel')}
+                  placeholder="e.g. Self-paced or 4 Weeks"
+                  value={durationParts.customText}
+                  onChange={(e) =>
+                    updateDurationParts({ customText: e.target.value })
+                  }
                 />
+              ) : (
+                <div className="grid gap-3 sm:grid-cols-4">
+                  <div className="space-y-1">
+                    <Label
+                      htmlFor="dur-count"
+                      className="text-xs text-muted-foreground"
+                    >
+                      Count (Optional)
+                    </Label>
+                    <Input
+                      id="dur-count"
+                      type="number"
+                      min={0}
+                      placeholder="e.g. 2"
+                      value={durationParts.unitCount}
+                      onChange={(e) =>
+                        updateDurationParts({
+                          unitCount: e.target.value.replace(/\D/g, ''),
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs text-muted-foreground">Unit</Label>
+                    <Select
+                      value={durationParts.unitWord}
+                      onValueChange={(v: 'Folders' | 'Lessons') =>
+                        updateDurationParts({ unitWord: v })
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="Folders">Folders</SelectItem>
+                        <SelectItem value="Lessons">Lessons</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1">
+                    <Label
+                      htmlFor="dur-hours"
+                      className="text-xs text-muted-foreground"
+                    >
+                      Hours
+                    </Label>
+                    <Input
+                      id="dur-hours"
+                      type="number"
+                      min={0}
+                      placeholder="e.g. 2"
+                      value={durationParts.hours}
+                      onChange={(e) =>
+                        updateDurationParts({
+                          hours: e.target.value.replace(/\D/g, ''),
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label
+                      htmlFor="dur-mins"
+                      className="text-xs text-muted-foreground"
+                    >
+                      Minutes
+                    </Label>
+                    <Input
+                      id="dur-mins"
+                      type="number"
+                      min={0}
+                      max={59}
+                      placeholder="e.g. 15"
+                      value={durationParts.minutes}
+                      onChange={(e) => {
+                        const digits = e.target.value.replace(/\D/g, '');
+                        const capped =
+                          digits && Number(digits) > 59 ? '59' : digits;
+                        updateDurationParts({ minutes: capped });
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs">
+                <span className="text-muted-foreground">
+                  Preview:{' '}
+                  <strong className="text-slate-900">
+                    {composeDurationLabel(durationParts) || '—'}
+                  </strong>
+                </span>
+                {errors.durationLabel ? (
+                  <p className="text-xs text-destructive">
+                    {errors.durationLabel.message}
+                  </p>
+                ) : null}
               </div>
             </div>
 

@@ -59,7 +59,7 @@ export function WebsiteFooter({ content, courses = [] }: FooterProps) {
                   alt={`${content.company.name} logo`}
                   width={40}
                   height={40}
-                  className="h-10 w-10 rounded-lg bg-white p-0.5 object-cover"
+                  className="h-10 w-10 rounded-full object-cover"
                 />
               ) : null}
               <div className="leading-tight">

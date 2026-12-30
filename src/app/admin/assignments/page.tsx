@@ -42,6 +42,7 @@ import { formatDate } from '@/lib/utils';
 import { repositories } from '@/services/repositories';
 import type { Course, CourseAssignment, Student } from '@/types';
 
+import { getFriendlyErrorMessage } from '@/lib/errors';
 const PAGE_SIZE = 10;
 
 export default function AdminAssignmentsPage() {
@@ -77,7 +78,7 @@ export default function AdminAssignmentsPage() {
       setCourses(courseList);
       setSelectedStudentId((prev) => prev || (stuList[0]?.id ?? ''));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to load assignments.');
+      toast.error(getFriendlyErrorMessage(err, 'Failed to load assignments.'));
     } finally {
       setIsLoading(false);
     }
@@ -98,7 +99,7 @@ export default function AdminAssignmentsPage() {
         setSelectedStudentId((prev) => prev || (stuList[0]?.id ?? ''));
       })
       .catch((err) => {
-        toast.error(err instanceof Error ? err.message : 'Failed to load assignments.');
+        toast.error(getFriendlyErrorMessage(err, 'Failed to load assignments.'));
       })
       .finally(() => {
         if (active) setIsLoading(false);
@@ -153,7 +154,7 @@ export default function AdminAssignmentsPage() {
       setSelectedCourseIds([]);
       await loadData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Assignment failed.');
+      toast.error(getFriendlyErrorMessage(err, 'Assignment failed.'));
     } finally {
       setAssignBusy(false);
     }
@@ -189,7 +190,7 @@ export default function AdminAssignmentsPage() {
       setRemoveTarget(null);
       await loadData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Remove failed.');
+      toast.error(getFriendlyErrorMessage(err, 'Remove failed.'));
     } finally {
       setRemoveBusy(false);
     }

@@ -45,7 +45,7 @@ export default async function AboutPage() {
       {/* Introduction & Background */}
       <section className="site-section bg-white">
         <div className="site-container grid items-center gap-10 lg:grid-cols-12 lg:gap-14">
-          <div className="space-y-5 lg:col-span-6">
+          <div className="min-w-0 space-y-5 lg:col-span-6">
             <SectionHeading
               eyebrow="Who We Are"
               title={
@@ -72,7 +72,7 @@ export default async function AboutPage() {
             </ul>
           </div>
 
-          <div className="lg:col-span-6">
+          <div className="min-w-0 lg:col-span-6">
             <div className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">
               <SafeImage
                 src={

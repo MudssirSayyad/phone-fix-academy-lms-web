@@ -7,19 +7,79 @@ import {
   updatePassword,
 } from 'firebase/auth';
 import {
-  addDoc,
+  addDoc as fbAddDoc,
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
   orderBy,
   query,
-  setDoc,
-  updateDoc,
+  setDoc as fbSetDoc,
+  updateDoc as fbUpdateDoc,
   where,
   writeBatch,
+  type CollectionReference,
+  type DocumentReference,
+  type DocumentData,
 } from 'firebase/firestore';
+
+/**
+ * Recursively strips `undefined` keys so Firestore never throws
+ * `Unsupported field value: undefined`.
+ */
+function stripUndefined<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => stripUndefined(item)) as unknown as T;
+  }
+  if (value !== null && typeof value === 'object') {
+    const proto = Object.getPrototypeOf(value);
+    if (proto === Object.prototype || proto === null) {
+      const cleaned: Record<string, unknown> = {};
+      for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+        if (val !== undefined) {
+          cleaned[key] = stripUndefined(val);
+        }
+      }
+      return cleaned as T;
+    }
+  }
+  return value;
+}
+
+/**
+ * For `updateDoc`: converts top-level `undefined` values to `deleteField()`
+ * (so clearing optional fields works cleanly) and strips nested `undefined`.
+ */
+function sanitizeUpdatePatch(patch: Record<string, unknown>): Record<string, unknown> {
+  const result: Record<string, unknown> = {};
+  for (const [key, val] of Object.entries(patch)) {
+    result[key] = val === undefined ? deleteField() : stripUndefined(val);
+  }
+  return result;
+}
+
+function addDoc<T extends DocumentData>(
+  ref: CollectionReference<T>,
+  data: T
+) {
+  return fbAddDoc(ref, stripUndefined(data));
+}
+
+function setDoc<T extends DocumentData>(
+  ref: DocumentReference<T>,
+  data: T
+) {
+  return fbSetDoc(ref, stripUndefined(data));
+}
+
+function updateDoc(
+  ref: DocumentReference<DocumentData>,
+  data: Record<string, unknown>
+) {
+  return fbUpdateDoc(ref, sanitizeUpdatePatch(data));
+}
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { httpsCallable } from 'firebase/functions';
 import { mockWebsiteContent, mockAppSettings } from '@/mock';

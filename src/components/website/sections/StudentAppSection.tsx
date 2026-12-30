@@ -42,7 +42,7 @@ export function StudentAppSection({ content }: StudentAppSectionProps) {
     <section className="site-section bg-[#EFF6FF] border-y border-blue-100">
       <div className="site-container grid items-center gap-12 lg:grid-cols-12">
         {/* Left: Copy & Feature List */}
-        <div className="space-y-6 lg:col-span-7">
+        <div className="min-w-0 space-y-6 lg:col-span-7">
           <SectionHeading
             eyebrow="Android Student Application"
             title={
@@ -108,7 +108,7 @@ export function StudentAppSection({ content }: StudentAppSectionProps) {
         </div>
 
         {/* Right: Smartphone Frame Showcase (Screenshots if configured, otherwise clean static preview) */}
-        <div className="flex justify-center lg:col-span-5">
+        <div className="flex min-w-0 justify-center lg:col-span-5">
           {screenshots.length > 0 ? (
             <div className="flex items-end justify-center gap-4">
               {screenshots.slice(0, 2).map((shot, idx) => (
@@ -130,7 +130,7 @@ export function StudentAppSection({ content }: StudentAppSectionProps) {
               ))}
             </div>
           ) : (
-            <div className="w-[272px] rounded-[34px] border-[8px] border-[#0B1220] bg-white p-4 shadow-xl">
+            <div className="w-full max-w-[272px] rounded-[34px] border-[8px] border-[#0B1220] bg-white p-4 shadow-xl">
               <div className="mx-auto mb-4 h-1.5 w-16 rounded-full bg-slate-200" aria-hidden="true" />
               <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3">
                 {logoSrc ? (
@@ -140,7 +140,7 @@ export function StudentAppSection({ content }: StudentAppSectionProps) {
                     alt={`${content.company.name} app icon`}
                     width={36}
                     height={36}
-                    className="h-9 w-9 rounded-lg border border-slate-200 object-cover"
+                    className="h-9 w-9 rounded-full border border-slate-200 object-cover"
                   />
                 ) : null}
                 <div>
