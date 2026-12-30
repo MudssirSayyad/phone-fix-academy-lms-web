@@ -65,7 +65,8 @@ export function WebsiteNavbar({ content, demoCourse }: NavbarProps) {
   }, [mobileOpen]);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur-md">
+    <>
+      <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur-md">
       <div className="site-container flex h-16 items-center justify-between gap-4">
         <Link
           href="/"
@@ -160,8 +161,9 @@ export function WebsiteNavbar({ content, demoCourse }: NavbarProps) {
           <Menu className="h-5 w-5" aria-hidden="true" />
         </button>
       </div>
+      </header>
 
-      {/* Accessible Mobile Drawer */}
+      {/* Accessible Mobile Drawer (rendered outside <header> so backdrop-blur doesn't trap position: fixed) */}
       {mobileOpen ? (
         <div
           className="fixed inset-0 z-50 md:hidden"
@@ -245,6 +247,6 @@ export function WebsiteNavbar({ content, demoCourse }: NavbarProps) {
           </div>
         </div>
       ) : null}
-    </header>
+    </>
   );
 }
